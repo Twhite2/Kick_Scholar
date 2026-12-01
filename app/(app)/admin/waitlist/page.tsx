@@ -11,6 +11,8 @@ import { signupMode } from "@/lib/waitlist/core";
 import { cn } from "@/lib/utils";
 import { WaitlistInvitePanel } from "@/components/admin/waitlist-invite-panel";
 import { WaitlistRow, type WaitlistRowData } from "@/components/admin/waitlist-row";
+import { Pagination } from "@/components/ui/pagination";
+import { parsePageParam } from "@/lib/catalogue/params";
 
 export const metadata: Metadata = { title: "Waitlist" };
 
@@ -32,12 +34,17 @@ function StatTile({ label, value }: { label: string; value: number }) {
 
 export default async function AdminWaitlistPage({ searchParams }: PageProps<"/admin/waitlist">) {
   await requireAdmin();
-  const raw = (await searchParams).status;
-  const status: Status = STATUSES.find((s) => s === raw) ?? "WAITING";
+  const params = await searchParams;
+  const status: Status = STATUSES.find((s) => s === params.status) ?? "WAITING";
   const now = new Date();
 
-  const [byStatus, byDegree, byCountry, entries] = await Promise.all([
-    prisma.waitlistEntry.groupBy({ by: ["status"], _count: { _all: true } }),
+  // Pages of PAGE entries; a page past the end shows the last one.
+  const byStatus = await prisma.waitlistEntry.groupBy({ by: ["status"], _count: { _all: true } });
+  const counts = Object.fromEntries(STATUSES.map((s) => [s, byStatus.find((r) => r.status === s)?._count._all ?? 0])) as Record<Status, number>;
+  const totalPages = Math.max(1, Math.ceil(counts[status] / PAGE));
+  const page = Math.min(parsePageParam(params.page), totalPages);
+
+  const [byDegree, byCountry, entries] = await Promise.all([
     prisma.waitlistEntry.groupBy({ by: ["desiredDegreeLevel"], where: { status: "WAITING" }, _count: { _all: true } }),
     prisma.$queryRaw<Array<{ country: string; count: bigint }>>`
       SELECT c AS country, COUNT(*) AS count
@@ -48,12 +55,21 @@ export default async function AdminWaitlistPage({ searchParams }: PageProps<"/ad
     prisma.waitlistEntry.findMany({
       where: { status },
       // The queue in the order it is served; the others newest first.
-      orderBy: { [status === "WAITING" ? "createdAt" : status === "INVITED" ? "invitedAt" : "joinedAt"]: status === "WAITING" ? "asc" : "desc" },
+      // id breaks ties, so an entry never shows on two pages or none.
+      orderBy: [
+        { [status === "WAITING" ? "createdAt" : status === "INVITED" ? "invitedAt" : "joinedAt"]: status === "WAITING" ? "asc" : "desc" },
+        { id: "asc" },
+      ],
+      skip: (page - 1) * PAGE,
       take: PAGE,
     }),
   ]);
+  const first = (page - 1) * PAGE + 1;
+  const last = first + entries.length - 1;
+  const pager = (
+    <Pagination basePath="/admin/waitlist" params={{ status: status === "WAITING" ? undefined : status }} page={page} totalPages={totalPages} />
+  );
 
-  const counts = Object.fromEntries(STATUSES.map((s) => [s, byStatus.find((r) => r.status === s)?._count._all ?? 0])) as Record<Status, number>;
   const countries = Object.keys(TARGET_COUNTRIES)
     .map((code) => ({ code, name: countryName(code) }))
     .sort((a, b) => a.name.localeCompare(b.name, "en-GB"));
@@ -136,6 +152,14 @@ export default async function AdminWaitlistPage({ searchParams }: PageProps<"/ad
             </Link>
           ))}
         </nav>
+        {totalPages > 1 && (
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+            <p className="text-sm text-ink-3 tabular-nums">
+              Showing {formatCount(first)}–{formatCount(last)} of {formatCount(counts[status])}
+            </p>
+            {pager}
+          </div>
+        )}
         {rows.length === 0 ? (
           <p className="rounded-panel bg-white px-5 py-8 text-center text-[15px] text-ink-3 shadow-hairline">Nobody here yet.</p>
         ) : (
@@ -159,10 +183,13 @@ export default async function AdminWaitlistPage({ searchParams }: PageProps<"/ad
             </table>
           </div>
         )}
-        {counts[status] > PAGE && (
-          <p className="mt-3 text-sm text-ink-3">
-            Showing the first {PAGE} of {formatCount(counts[status])}.
-          </p>
+        {totalPages > 1 && (
+          <div className="mt-4 flex flex-col items-center gap-3">
+            {pager}
+            <p className="text-sm text-ink-3 tabular-nums">
+              Page {page} of {totalPages} · showing {formatCount(first)}–{formatCount(last)} of {formatCount(counts[status])}
+            </p>
+          </div>
         )}
       </section>
     </div>
