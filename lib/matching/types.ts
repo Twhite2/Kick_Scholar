@@ -42,6 +42,8 @@ export interface StudentProfileForMatching {
   workExperienceMonths: number | null;
   financialNeedSelfReported: boolean | null;
   languageProficiencies: StudentLanguageProficiencyLike[];
+  /** For scholarship age limits. Optional so callers that never check age need not supply it. */
+  dateOfBirth?: Date | null;
 }
 
 /** A ProgramRequirement or ScholarshipEligibility row, in whichever shape the factor needs. */
@@ -80,6 +82,8 @@ export interface EligibilityLike {
   valueList: string[];
   numericValue: number | null;
   textValue: string | null;
+  /** The source's own sentence; says whether a number is years or months. */
+  description?: string | null;
   verified: boolean;
 }
 

@@ -40,7 +40,9 @@ export function scoreTarget(
     return { ...result, weight: DEFAULT_WEIGHTS[result.factor] };
   });
 
-  const score = aggregateScore(factorScores);
+  // A stated rule that excludes the student is not a weak match but none:
+  // its score must not rank it among the ones they can apply for.
+  const score = factorScores.some((f) => f.hardFail) ? 0 : aggregateScore(factorScores);
 
   const matchStrength = classify(score, factorScores, isVerified);
   const { strengths, missingRequirements, warnings, recommendedActions } = explain(factorScores);

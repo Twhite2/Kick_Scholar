@@ -135,3 +135,15 @@ describe("unknown budget / tuition", () => {
     expect(budget.score).toBe(100);
   });
 });
+
+describe("a stated rule that rules the student out", () => {
+  it("scores 0, so it never ranks among the student's options", () => {
+    const target = baseScholarshipTarget({
+      countries: ["DE"],
+      eligibility: [{ criterionType: "NATIONALITY", operator: "IN_LIST", valueList: ["Germany", "Czech"], numericValue: null, textValue: null, verified: true }],
+    });
+    const result = scoreTarget(baseProfile({ nationality: "Nigeria", preferredCountries: ["DE"] }), target, true);
+    expect(result.matchStrength).toBe("MISSING_REQUIREMENT");
+    expect(result.score).toBe(0);
+  });
+});

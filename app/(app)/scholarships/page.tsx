@@ -2,7 +2,9 @@ import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/db";
-import { parseScholarshipParams, scholarshipWhere } from "@/lib/catalogue/params";
+import Link from "next/link";
+import { parseScholarshipParams, scholarshipWhere, withParam } from "@/lib/catalogue/params";
+import { isRuledOut } from "@/lib/matching/ruledOut";
 import { buildScholarshipCards } from "@/lib/cards/scholarship-cards";
 import { getApplicantGroup } from "@/lib/deadlines/viewer-group";
 import { TARGET_COUNTRIES } from "@/lib/constants/countries";
@@ -49,11 +51,17 @@ export default async function ScholarshipsPage({ searchParams }: PageProps<"/sch
   const qualifyIds = f.qualify
     ? matches.filter((m) => m.matchStrength !== "MISSING_REQUIREMENT" && m.scholarshipId).map((m) => m.scholarshipId!)
     : undefined;
-  const where = scholarshipWhere(f, { onlyIds: qualifyIds });
+  // Scholarships whose own stated rules exclude this student (a nationality
+  // they don't hold, a degree level they aren't at) are not options: they are
+  // left out unless asked for. "I qualify" already leaves them out.
+  const ruledOutIds = matches.filter((m) => m.scholarshipId && isRuledOut(m.factorScores)).map((m) => m.scholarshipId!);
+  const hideRuledOut = !f.qualify && !f.showRuledOut && ruledOutIds.length > 0;
+  const where = scholarshipWhere(f, { onlyIds: qualifyIds, exceptIds: hideRuledOut ? ruledOutIds : undefined });
 
-  const [total, unfilteredByQualify] = await Promise.all([
+  const [total, unfilteredByQualify, ruledOutHere] = await Promise.all([
     prisma.scholarship.count({ where }),
     f.qualify ? prisma.scholarship.count({ where: scholarshipWhere(f) }) : Promise.resolve(0),
+    !f.qualify && ruledOutIds.length > 0 ? prisma.scholarship.count({ where: scholarshipWhere(f, { onlyIds: ruledOutIds }) }) : Promise.resolve(0),
   ]);
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
   const page = Math.min(f.page, totalPages);
@@ -102,11 +110,25 @@ export default async function ScholarshipsPage({ searchParams }: PageProps<"/sch
           <FilterChip paramKey="coverage" label="Coverage" options={COVERAGES} />
           <FilterChip paramKey="verified" label="Source" options={VERIFICATION} />
           {hasProfile > 0 && <QualifyChip />}
-          <ClearAll keys={["q", "country", "coverage", "verified", "qualify"]} />
+          <ClearAll keys={["q", "country", "coverage", "verified", "qualify", "ruledout"]} />
           <div className="ml-auto">
             <ViewToggle params={params} pathname="/scholarships" />
           </div>
         </div>
+        {ruledOutHere > 0 && (
+          <p className="type-body-sm text-ink-3">
+            {hideRuledOut
+              ? `${plural(ruledOutHere, "scholarship")} hidden: their stated rules, such as nationality or degree level, rule you out. `
+              : `Including ${plural(ruledOutHere, "scholarship")} whose stated rules rule you out. `}
+            <Link
+              href={`/scholarships${withParam(params, "ruledout", hideRuledOut ? "1" : null)}`}
+              scroll={false}
+              className="font-bold text-varsity-blue hover:underline"
+            >
+              {hideRuledOut ? "Show them" : "Hide them"}
+            </Link>
+          </p>
+        )}
       </div>
 
       <div className="mt-6">

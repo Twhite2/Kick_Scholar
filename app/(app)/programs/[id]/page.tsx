@@ -17,6 +17,7 @@ import { actionHref, cleanSourceText, degreeLabel, programmeRows, requirementTyp
 import { institutionFaceSelect, toInstitutionFace } from "@/lib/cards/faces";
 import { buildProgrammeCards, matchInfo, officialFundingFor, tuitionOf } from "@/lib/cards/programme-cards";
 import { buildScholarshipCards } from "@/lib/cards/scholarship-cards";
+import { isRuledOut } from "@/lib/matching/ruledOut";
 import { DEADLINE_LABEL, capitalise, getComparisonProfile, joinList, splitLanguages, usefulDeadlineText } from "@/lib/detail/shared";
 import { BannerScoreCard, DetailBanner } from "@/components/kick/detail/banner";
 import { AdviceLists, FactGrid, KeyDates, Panel, ProvenanceCard, RequirementComparison, ScoreBreakdown, type Fact, type KeyDate } from "@/components/kick/detail/panels";
@@ -130,7 +131,15 @@ export default async function ProgrammePage({ params, searchParams }: PageProps<
   const inferredIds = program.fundingOpportunities.filter((f) => f.linkMethod === "RULE_INFERENCE").map((f) => f.scholarshipId);
   const uniIds = [...new Set(universityFunding.map((f) => f.scholarshipId))].filter((s) => !explicitIds.includes(s) && !inferredIds.includes(s));
   const savedSet = new Set(savedScholarships.map((s) => s.scholarshipId!));
-  const fundingCards = await buildScholarshipCards([...new Set([...explicitIds, ...inferredIds, ...uniIds])], {
+  // A scholarship whose own rules rule this student out (nationality, degree
+  // level) can't fund their place here, however it is linked to the programme.
+  const fundingIds = [...new Set([...explicitIds, ...inferredIds, ...uniIds])];
+  const ruledOut = new Set(
+    (await prisma.match.findMany({ where: { userId, scholarshipId: { in: fundingIds } }, select: { scholarshipId: true, factorScores: true } }))
+      .filter((m) => isRuledOut(m.factorScores))
+      .map((m) => m.scholarshipId!),
+  );
+  const fundingCards = await buildScholarshipCards(fundingIds.filter((i) => !ruledOut.has(i)), {
     matches: new Map(),
     saved: savedSet,
     now,

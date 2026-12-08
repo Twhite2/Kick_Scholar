@@ -88,6 +88,8 @@ export interface ScholarshipFilters {
   coverage?: string;
   verifiedOnly: boolean;
   qualify: boolean;
+  /** Also list scholarships whose stated rules rule the student out (hidden by default). */
+  showRuledOut: boolean;
   view: "posters" | "list";
   page: number;
 }
@@ -99,6 +101,7 @@ export function parseScholarshipParams(params: SearchParamsRecord): ScholarshipF
     coverage: str(params.coverage),
     verifiedOnly: params.verified === "true",
     qualify: params.qualify === "1",
+    showRuledOut: params.ruledout === "1",
     view: params.view === "list" ? "list" : "posters",
     page: parsePageParam(params.page),
   };
@@ -106,7 +109,7 @@ export function parseScholarshipParams(params: SearchParamsRecord): ScholarshipF
 
 export function scholarshipWhere(
   f: Pick<ScholarshipFilters, "q" | "country" | "coverage" | "verifiedOnly">,
-  opts: { onlyIds?: string[] } = {},
+  opts: { onlyIds?: string[]; exceptIds?: string[] } = {},
 ): Prisma.ScholarshipWhereInput {
   return {
     ...LISTED_SCHOLARSHIP,
@@ -121,7 +124,9 @@ export function scholarshipWhere(
     ...(f.country ? { country: f.country } : {}),
     ...(f.coverage ? { coverageType: f.coverage as ScholarshipCoverageType } : {}),
     ...(f.verifiedOnly ? { verified: true } : {}),
-    ...(opts.onlyIds ? { id: { in: opts.onlyIds } } : {}),
+    ...(opts.onlyIds || opts.exceptIds?.length
+      ? { id: { ...(opts.onlyIds ? { in: opts.onlyIds } : {}), ...(opts.exceptIds?.length ? { notIn: opts.exceptIds } : {}) } }
+      : {}),
   };
 }
 

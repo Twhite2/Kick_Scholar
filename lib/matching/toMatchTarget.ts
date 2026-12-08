@@ -89,6 +89,7 @@ interface StudentProfileWithRelations {
   workExperienceMonths: number | null;
   financialNeedSelfReported: boolean | null;
   languageProficiencies: Array<{ testName: string; score: number | { toNumber(): number } | null; cefrLevel: string | null }>;
+  dateOfBirth?: Date | null;
 }
 
 export function studentProfileToMatchInput(profile: StudentProfileWithRelations): StudentProfileForMatching {
@@ -105,6 +106,7 @@ export function studentProfileToMatchInput(profile: StudentProfileWithRelations)
     budgetCurrency: profile.budgetCurrency,
     workExperienceMonths: profile.workExperienceMonths,
     financialNeedSelfReported: profile.financialNeedSelfReported,
+    dateOfBirth: profile.dateOfBirth ?? null,
     languageProficiencies: profile.languageProficiencies.map((p) => ({
       testName: p.testName,
       score: toNumber(p.score),

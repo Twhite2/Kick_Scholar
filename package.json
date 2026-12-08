@@ -25,6 +25,7 @@
     "data:backfill": "tsx scripts/backfill-hidden-facts.ts",
     "data:official-links": "tsx scripts/backfill-official-links.ts",
     "data:repair-daad-universities": "tsx scripts/repair-daad-universities.ts",
+    "match:all": "tsx scripts/rematch-all.ts",
     "deadlines:refresh": "tsx scripts/backfill-hidden-facts.ts --refresh-only",
     "deadlines:national": "tsx scripts/apply-national-deadlines.ts",
     "data:cleanup-scholarships": "tsx scripts/cleanup-scholarship-records.ts",

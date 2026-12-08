@@ -10,6 +10,15 @@ import { isCliEntrypoint } from "../cliEntrypoint";
 const MIN_SCORE_TO_STORE = 20;
 
 /**
+ * Below the threshold a match is noise, unless a stated rule rules the
+ * student out: that is stored (scored 0) so pages can say why, rather than
+ * showing the opportunity as if it had never been assessed.
+ */
+function worthStoring(result: { score: number; factorScores: Array<{ hardFail?: boolean }> }): boolean {
+  return result.score >= MIN_SCORE_TO_STORE || result.factorScores.some((f) => f.hardFail);
+}
+
+/**
  * Computes and persists Match rows for one student across every Program and
  * Scholarship. Pre-filters by degree level (a coarse, cheap SQL filter) to
  * keep this tractable as the catalog grows past 1000+ programs — full
@@ -85,7 +94,7 @@ export async function runMatchForStudent(prisma: PrismaClient, userId: string): 
 
     const target = programToMatchTarget(program, { total: reachable.size, eligible });
     const result = scoreTarget(profile, target, program.verificationStatus === "VERIFIED");
-    if (result.score < MIN_SCORE_TO_STORE) continue;
+    if (!worthStoring(result)) continue;
 
     // Match's (userId, programId) / (userId, scholarshipId) uniqueness is
     // enforced by hand-authored partial unique indexes (see the
@@ -121,7 +130,7 @@ export async function runMatchForStudent(prisma: PrismaClient, userId: string): 
   for (const scholarship of scholarships) {
     const target = scholarshipToMatchTarget(scholarship);
     const result = scoreTarget(profile, target, scholarship.verificationStatus === "VERIFIED");
-    if (result.score < MIN_SCORE_TO_STORE) continue;
+    if (!worthStoring(result)) continue;
 
     const existing = await prisma.match.findFirst({ where: { userId, scholarshipId: scholarship.id } });
     const data = {

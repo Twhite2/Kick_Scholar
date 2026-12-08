@@ -280,19 +280,24 @@ export function scholarshipRows(
         return { ...base, youHave: null, status: failedLabels.includes("country of study") ? "missing" : "unknown" };
       case "DEGREE_LEVEL": {
         const have = yourDegree(profile);
-        return { ...base, youHave: have, status: statusFromFactor(factorOf(factors, "DEGREE_COMPATIBILITY"), { passAt: 60 }), action: have ? undefined : ADD_DEGREE };
+        const status = failedLabels.includes("degree level") ? "missing" : statusFromFactor(factorOf(factors, "DEGREE_COMPATIBILITY"), { passAt: 60 });
+        return { ...base, youHave: have, status, action: have ? undefined : ADD_DEGREE };
       }
       case "FIELD_OF_STUDY": {
         const f = factorOf(factors, "FIELD_COMPATIBILITY");
-        return { ...base, youHave: profile?.fieldOfStudy ?? null, status: f?.score === 100 ? "met" : "unknown" };
+        const status: RowStatus = failedLabels.includes("field of study") ? "missing" : f?.score === 100 ? "met" : "unknown";
+        return { ...base, youHave: profile?.fieldOfStudy ?? null, status };
       }
+      case "MAX_AGE":
+        return { ...base, youHave: null, status: failedLabels.includes("age limit") ? "missing" : "unknown" };
       case "MIN_GPA": {
         const have = yourGrade(profile);
         return { ...base, youHave: have, status: statusFromFactor(factorOf(factors, "ACADEMIC_COMPATIBILITY")), action: have ? undefined : ADD_CGPA };
       }
       case "WORK_EXPERIENCE": {
         const have = yourExperience(profile);
-        return { ...base, youHave: have, status: statusFromFactor(factorOf(factors, "WORK_EXPERIENCE")), action: have ? undefined : ADD_EXPERIENCE };
+        const status = failedLabels.includes("work experience") ? "missing" : statusFromFactor(factorOf(factors, "WORK_EXPERIENCE"));
+        return { ...base, youHave: have, status, action: have ? undefined : ADD_EXPERIENCE };
       }
       case "LANGUAGE": {
         const have = yourLanguage(profile);

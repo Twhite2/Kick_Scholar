@@ -28,5 +28,12 @@ export const DEFAULT_WEIGHTS: Record<FactorKey, number> = {
  * of linked scholarships the student qualifies for. It previously returned
  * "Not applicable" for every programme, since a programme has no eligibility
  * rules of its own.
+ *
+ * 2026.12.1 — Scholarship rules are read as the student's profile, not as
+ * text: nationalities and countries resolve to ISO codes, regions and groups
+ * ("Sub-Saharan Africa", "developing Commonwealth countries", "non-EU") to
+ * their member countries. A scholarship's degree-level, field, age and
+ * work-experience rules are now checked; they were never compared before. A
+ * stated rule that rules the student out scores 0 and is always stored.
  */
-export const ENGINE_VERSION = "2026.09.2";
+export const ENGINE_VERSION = "2026.12.1";
