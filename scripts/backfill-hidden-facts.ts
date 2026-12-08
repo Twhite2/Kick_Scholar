@@ -43,7 +43,7 @@ interface RawPage {
 }
 
 /** Every successfully crawled page of a source, by checksum and newest by URL. */
-function indexRaw(sourceId: string) {
+export function indexRaw(sourceId: string) {
   const byChecksum = new Map<string, RawPage>();
   const newestByUrl = new Map<string, RawPage>();
   const root = path.join(RAW, sourceId);
@@ -69,10 +69,10 @@ function indexRaw(sourceId: string) {
   return { byChecksum, newestByUrl };
 }
 
-const markdownOf = (p: RawPage) => readFileSync(path.join(process.cwd(), p.markdownPath), "utf8");
+export const markdownOf = (p: RawPage) => readFileSync(path.join(process.cwd(), p.markdownPath), "utf8");
 
 /** The URL as the loader stores it (normalizeProgram / normalizeScholarship). */
-function canonical(url: string): string {
+export function canonical(url: string): string {
   try {
     return canonicalizeUrl(url);
   } catch {
@@ -81,7 +81,7 @@ function canonical(url: string): string {
 }
 
 /** Newest page per canonical URL ("…/detail/6178/" and "…/detail/6178" are one page). */
-function newestByCanonicalUrl(newestByUrl: Map<string, RawPage>): Map<string, RawPage> {
+export function newestByCanonicalUrl(newestByUrl: Map<string, RawPage>): Map<string, RawPage> {
   const out = new Map<string, RawPage>();
   for (const page of newestByUrl.values()) {
     const key = canonical(page.url);
@@ -96,14 +96,14 @@ interface Totals {
 }
 
 /** Rewrites an extraction file only if its content changed. */
-function writeIfChanged(file: string, before: string, data: unknown, dryRun: boolean): boolean {
+export function writeIfChanged(file: string, before: string, data: unknown, dryRun: boolean): boolean {
   const after = `${JSON.stringify(data, null, 2)}\n`;
   if (after === before) return false;
   if (!dryRun) writeFileSync(file, after);
   return true;
 }
 
-function extractionFiles(sourceId: string): string[] {
+export function extractionFiles(sourceId: string): string[] {
   const dir = path.join(EXTRACTED, sourceId);
   if (!existsSync(dir)) return [];
   return readdirSync(dir).filter((f) => f.endsWith(".json")).map((f) => path.join(dir, f));
@@ -158,7 +158,9 @@ async function daadProgrammes(prisma: PrismaClient, opts: Options, t: Totals) {
       const periods = parseDaadApplicationPeriods(md, page.fetchedAt);
       const studyMode = studyModeFromPage(md);
       const programmes = await prisma.program.findMany({
-        where: { programUrl: { in: [url, page.url] }, primarySourceId: sourceId },
+        // sourceUrl is the DAAD listing; programUrl is now the university's
+        // own course page (scripts/backfill-official-links.ts).
+        where: { OR: [{ sourceUrl: { in: [url, page.url] } }, { programUrl: { in: [url, page.url] } }], primarySourceId: sourceId },
         select: { id: true, studyMode: true },
       });
       for (const p of programmes) {

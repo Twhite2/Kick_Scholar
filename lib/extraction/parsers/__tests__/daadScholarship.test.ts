@@ -2,7 +2,7 @@ import { describe, it, expect, beforeAll } from "vitest";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { daadScholarshipParser } from "../daadScholarship";
+import { daadScholarshipParser, scholarshipLinksFrom } from "../daadScholarship";
 import { ExtractionFileSchema } from "../../schemas";
 import type { SourceDocumentInput } from "../../types";
 
@@ -99,5 +99,29 @@ describe("DaadScholarshipParser", () => {
     expect(
       daadScholarshipParser.parse({ ...doc, markdown: "no headings here" }),
     ).toBeNull();
+  });
+});
+
+describe("application links", () => {
+  it("sends applicants to the provider's own page when a university or foundation runs the scholarship", () => {
+    const s = daadScholarshipParser.parse(doc)!.extraction.scholarships[0];
+    const provider = "http://www.preussischer-kulturbesitz.de/schwerpunkte/wissenschaft-und-forschung/forschungsunterstuetzung/stipendienprogramm.html";
+    expect(s.applicationUrl).toBe(provider);
+    expect(s.officialSourceUrl).toBe(provider);
+    expect(s.sourceUrl).toBe(URL);
+  });
+
+  it("uses DAAD's permanent link for DAAD's own programmes", () => {
+    const md = "### Contact\nDAAD\n**Copy this link:** [daad.de/go/en/stipa57135739](https://daad.de/go/en/stipa57135739)";
+    expect(scholarshipLinksFrom(md, URL)).toEqual({ apply: "https://daad.de/go/en/stipa57135739", official: null });
+  });
+
+  it("does not treat a Weblink back to DAAD as the provider's site", () => {
+    const md = "[Weblink](https://www.daad.de/en/)\n[daad.de/go/en/stipa1](https://daad.de/go/en/stipa1)";
+    expect(scholarshipLinksFrom(md, URL)).toEqual({ apply: "https://daad.de/go/en/stipa1", official: null });
+  });
+
+  it("falls back to the listing", () => {
+    expect(scholarshipLinksFrom("nothing", URL)).toEqual({ apply: URL, official: null });
   });
 });

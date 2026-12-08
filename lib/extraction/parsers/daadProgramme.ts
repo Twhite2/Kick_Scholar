@@ -3,6 +3,7 @@ import type { ExtractionFile } from "../schemas";
 import type { SourceDocumentInput } from "../types";
 import type { ParserResult, SourceParser } from "./types";
 import { inferFieldCategory } from "./fieldCategory";
+import { DAAD_HOST, linkLabelled, outboundUrl } from "./outbound";
 
 /**
  * Deterministic parser for DAAD "International Programmes in Germany" detail
@@ -206,6 +207,16 @@ export function studyModeFrom(block: string | null): string | null {
   return null;
 }
 
+/**
+ * The programme's page on the university's own site: the listing's "Course
+ * website" link. It is what "Apply on the university site" opens; the DAAD
+ * listing stays the cited source. Null when the page has none.
+ */
+export function courseWebsiteFrom(markdown: string): string | null {
+  const raw = linkLabelled(markdown, "Course website");
+  return raw ? outboundUrl(raw, DAAD_HOST) : null;
+}
+
 /** The study mode a whole DAAD page states, for backfilling older extractions. */
 export function studyModeFromPage(markdown: string): string | null {
   return studyModeFrom(rawBlock(contentAfterChrome(markdown), LABEL.studyMode));
@@ -407,7 +418,7 @@ export class DaadProgrammeParser implements SourceParser {
           tuitionPeriod: tuitionPeriod as never,
           intakes,
           studyMode,
-          programUrl: doc.url,
+          programUrl: courseWebsiteFrom(doc.markdown) ?? doc.url,
           description: null,
           sourceUrl: doc.url,
           sourceQuote: degreeText ? `Degree ${degreeText}` : name,

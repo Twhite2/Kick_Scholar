@@ -2,7 +2,7 @@ import { describe, it, expect, beforeAll } from "vitest";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { daadProgrammeParser } from "../daadProgramme";
+import { courseWebsiteFrom, daadProgrammeParser } from "../daadProgramme";
 import { ExtractionFileSchema } from "../../schemas";
 import type { SourceDocumentInput } from "../../types";
 
@@ -103,5 +103,25 @@ describe("DaadProgrammeParser", () => {
     expect(
       daadProgrammeParser.parse({ ...doc, markdown: "nothing here" }),
     ).toBeNull();
+  });
+});
+
+describe("course website", () => {
+  it("links the programme to the university's own course page, not the DAAD listing", () => {
+    const program = daadProgrammeParser.parse(doc)!.extraction.programs[0];
+    // The listing's "Course website" link, with DAAD's utm_* referral tags removed.
+    expect(program.programUrl).toBe("https://www.graduatecenter.org/en/mba-master/mba-global-management.html");
+    expect(program.sourceUrl).toBe(URL);
+  });
+
+  it("strips Matomo campaign tags too, and keeps the page's own parameters", () => {
+    expect(courseWebsiteFrom('[Course website](https://www.uni-bamberg.de/en/ma-isosysc?mtm_campaign=2405-daad&lang=en "site opens in a new tab")')).toBe(
+      "https://www.uni-bamberg.de/en/ma-isosysc?lang=en",
+    );
+  });
+
+  it("falls back to the listing when the page links nowhere else", () => {
+    expect(courseWebsiteFrom("no link here")).toBeNull();
+    expect(courseWebsiteFrom("[Course website](https://www2.daad.de/somewhere)")).toBeNull();
   });
 });

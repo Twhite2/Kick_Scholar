@@ -3,6 +3,7 @@ import { parseDeadlineText } from "./dates";
 import type { ExtractionFile } from "../schemas";
 import type { SourceDocumentInput } from "../types";
 import type { ParserResult, SourceParser } from "./types";
+import { DAAD_HOST, linkLabelled, outboundUrl } from "./outbound";
 
 /**
  * Deterministic parser for DAAD scholarship-database detail pages
@@ -102,6 +103,30 @@ function firstSentence(text: string, max = 400): string {
   return flat.length <= max ? flat : `${flat.slice(0, max).trimEnd()}…`;
 }
 
+/**
+ * Where a student applies, in order of preference:
+ *
+ *   - the provider's own page (the "Weblink" under Contact). Most entries in
+ *     DAAD's database are run by a university or foundation that takes the
+ *     applications itself;
+ *   - DAAD's permanent link for the entry ("Copy this link":
+ *     daad.de/go/en/stipa<id>), for DAAD's own programmes. It outlives
+ *     changes to the database's search URLs;
+ *   - the listing itself.
+ *
+ * `official` is the provider's page, when the provider is not DAAD.
+ */
+export function scholarshipLinksFrom(markdown: string, listingUrl: string): { apply: string; official: string | null } {
+  const weblink = linkLabelled(markdown, "Weblink");
+  const official = weblink ? outboundUrl(weblink, DAAD_HOST) : null;
+  return { apply: official ?? daadPermalinkFrom(markdown) ?? listingUrl, official };
+}
+
+/** DAAD's permanent link for a database entry ("Copy this link"), if the page shows one. */
+export function daadPermalinkFrom(markdown: string): string | null {
+  return markdown.match(/\]\((https?:\/\/(?:www\.)?daad\.de\/go\/en\/stipa\d+)\)/i)?.[1] ?? null;
+}
+
 export class DaadScholarshipParser implements SourceParser {
   readonly sourceId = "src-daad";
 
@@ -186,6 +211,7 @@ export class DaadScholarshipParser implements SourceParser {
     if (academicRaw) unfilled.push("scholarships[0].eligibility[].MIN_GPA|OTHER");
     unfilled.push("scholarships[0].applicability");
 
+    const links = scholarshipLinksFrom(doc.markdown, doc.url);
     filled.push(
       "scholarships[0].name",
       "scholarships[0].providerName",
@@ -193,6 +219,7 @@ export class DaadScholarshipParser implements SourceParser {
       "scholarships[0].applicationUrl",
       "scholarships[0].sourceUrl",
     );
+    if (links.official) filled.push("scholarships[0].officialSourceUrl");
     if (descriptionRaw) filled.push("scholarships[0].description");
     if (durationRaw) filled.push("scholarships[0].description(duration)");
 
@@ -240,12 +267,12 @@ export class DaadScholarshipParser implements SourceParser {
           amountPeriod: stated?.period ?? null,
           coverageType,
           description,
-          applicationUrl: doc.url,
+          applicationUrl: links.apply,
           deadlineText: deadlineRaw ? firstSentence(deadlineRaw) : null,
           isRenewable: null,
           discoveredFrom: null,
           discoveryUrl: null,
-          officialSourceUrl: null,
+          officialSourceUrl: links.official,
           sourceUrl: doc.url,
           sourceQuote,
           eligibility: [],
