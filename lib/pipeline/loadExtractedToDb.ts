@@ -15,6 +15,7 @@ import {
   matchProgramCandidates,
   matchScholarshipCandidates,
 } from "../deduplication/matchCandidates";
+import type { MatchCandidate } from "../deduplication/matchCandidates";
 import { shouldOverwriteScalar } from "../deduplication/mergeRecords";
 import { crossReferenceCheck } from "../verification/crossReferenceCheck";
 import { loadAllConfigs } from "../sources/registry";
@@ -59,7 +60,7 @@ async function upsertCitation(prisma: PrismaClient, data: CitationInput) {
 function mergeRole(
   existingPrimarySourceId: string,
   sourceId: string,
-  matchedOn: "dedupeKey" | "name-similarity" | "canonical-url",
+  matchedOn: MatchCandidate["matchedOn"],
 ) {
   if (existingPrimarySourceId === sourceId) return "PRIMARY_MATCH" as const;
   return matchedOn === "dedupeKey" ? ("CORROBORATING" as const) : ("PRIMARY_MATCH" as const);

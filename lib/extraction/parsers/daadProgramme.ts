@@ -217,6 +217,17 @@ export function courseWebsiteFrom(markdown: string): string | null {
   return raw ? outboundUrl(raw, DAAD_HOST) : null;
 }
 
+/**
+ * The university's own site. A few listings (Max Planck institutes, Coburg)
+ * link the university name back to DAAD; the institution's site is then the
+ * one its course page is on. Null when the page gives neither.
+ */
+export function universitySiteFrom(linked: string | null, markdown: string): string | null {
+  if (linked && outboundUrl(linked, DAAD_HOST)) return linked;
+  const course = courseWebsiteFrom(markdown);
+  return course ? `${new URL(course).origin}/` : null;
+}
+
 /** The study mode a whole DAAD page states, for backfilling older extractions. */
 export function studyModeFromPage(markdown: string): string | null {
   return studyModeFrom(rawBlock(contentAfterChrome(markdown), LABEL.studyMode));
@@ -304,7 +315,7 @@ export class DaadProgrammeParser implements SourceParser {
     const linkMatch = doc.markdown.match(
       new RegExp(`\\[\\s*${escaped}\\s*\\]\\((https?://[^)\\s]+)`, "i"),
     );
-    const universityWebsite = linkMatch?.[1] ?? null;
+    const universityWebsite = universitySiteFrom(linkMatch?.[1] ?? null, doc.markdown);
     if (!universityWebsite) {
       warnings.push(
         `no website link found for "${universityName}" — skipped rather than fabricating the required universityWebsite`,

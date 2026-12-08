@@ -1,11 +1,12 @@
 import type { PrismaClient } from "../generated/prisma/client";
+import { compatibleNames, sameSite, siteLabel } from "./institutionNames";
 
 export interface MatchCandidate {
   id: string;
   dedupeKey: string;
   name: string;
   similarity: number; // 1.0 = exact dedupeKey match
-  matchedOn: "dedupeKey" | "name-similarity" | "canonical-url";
+  matchedOn: "dedupeKey" | "name-similarity" | "canonical-url" | "website";
 }
 
 const SIMILARITY_THRESHOLD = 0.6;
@@ -56,11 +57,41 @@ export async function matchUniversityCandidates(
      * which is what lets ROR enrich an already-crawled university.
      */
     rorId?: string | null;
+    /**
+     * The website the source states for the institution. When given, it is
+     * matched first, and a name match must also agree on what the names
+     * distinguish (compatibleNames): a crawled page's "Dresden University of
+     * Technology" was otherwise merged onto "Hamburg University of
+     * Technology" on name similarity alone. Links back to an aggregator are
+     * not the institution's site and are ignored.
+     */
+    website?: string | null;
   },
 ): Promise<MatchCandidate[]> {
   const exact = await prisma.university.findUnique({ where: { dedupeKey: candidate.dedupeKey } });
   if (exact) {
     return [{ id: exact.id, dedupeKey: exact.dedupeKey, name: exact.name, similarity: 1, matchedOn: "dedupeKey" }];
+  }
+
+  const website = candidate.website && !AGGREGATOR_SITE.test(candidate.website) ? candidate.website : null;
+  const label = siteLabel(website);
+  if (website && label) {
+    const pattern = `%${label}%`;
+    const bySite = (
+      await prisma.$queryRaw<Array<{ id: string; dedupeKey: string; name: string; website: string; domain: string | null; similarity: number }>>`
+        SELECT id, "dedupeKey", name, website, domain, similarity(name, ${candidate.name}) AS similarity
+        FROM "University"
+        WHERE country = ${candidate.country}
+          AND (website ILIKE ${pattern} OR domain ILIKE ${pattern})
+        ORDER BY similarity DESC
+      `
+    ).filter((u) => sameSite(u.website, website) || sameSite(u.domain, website));
+    // One site shared by several rows (a university and its institutes): the
+    // one whose name agrees. With none agreeing, the site does not decide.
+    const best = bySite.find((u) => compatibleNames(u.name, candidate.name)) ?? (bySite.length === 1 ? bySite[0] : undefined);
+    if (best) {
+      return [{ id: best.id, dedupeKey: best.dedupeKey, name: best.name, similarity: best.similarity, matchedOn: "website" }];
+    }
   }
 
   const candidateRorId = candidate.rorId ?? null;
@@ -78,8 +109,13 @@ export async function matchUniversityCandidates(
     ORDER BY similarity DESC
     LIMIT 5
   `;
-  return fuzzy.map((f) => ({ ...f, matchedOn: "name-similarity" as const }));
+  return fuzzy
+    .filter((f) => !website || compatibleNames(f.name, candidate.name))
+    .map((f) => ({ ...f, matchedOn: "name-similarity" as const }));
 }
+
+/** Aggregators whose pages link to themselves where an institution's site should be. */
+const AGGREGATOR_SITE = /^https?:\/\/([^/]+\.)?daad\.de(\/|$)/i;
 
 /** Same shape for Program, gated to the same university + degree level. */
 export async function matchProgramCandidates(
